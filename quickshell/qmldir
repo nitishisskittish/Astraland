@@ -1,1 +1,8 @@
 singleton Colors 1.0 colors.qml
+singleton Theme 1.0 Theme.qml
+singleton ShellState 1.0 ShellState.qml
+ZPanel 1.0 ZPanel.qml
+ZStripes 1.0 ZStripes.qml
+ZDots 1.0 ZDots.qml
+ZCode 1.0 ZCode.qml
+ZTag 1.0 ZTag.qml

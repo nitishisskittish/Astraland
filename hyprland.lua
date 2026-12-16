@@ -9,18 +9,22 @@ require("monitors")
 ---------------------
 
 local terminal    = "kitty"
-local fileManager = "nautilus"
-local menu        = "rofi -show drun"
+local fileManager = "thunar"
+local menu        = "qs -c /home/skittish/.config/hypr/quickshell ipc call launcher toggle"
 
 -------------------
 ---- AUTOSTART ----
 -------------------
 
-hl.exec_cmd("systemctl --user start hyprpolkitagent")
-hl.exec_cmd("dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY DBUS_SESSION_BUS_ADDRESS")
-hl.exec_cmd("systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY DBUS_SESSION_BUS_ADDRESS")
-hl.exec_cmd("awww-daemon")
-hl.exec_cmd("echo '1' > '/sys/module/snd_hda_intel/parameters/power_save'")
+hl.on("hyprland.start", function()
+        hl.exec_cmd("awww-daemon")
+    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    hl.exec_cmd(
+        "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY DBUS_SESSION_BUS_ADDRESS && " ..
+        "systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY DBUS_SESSION_BUS_ADDRESS && " ..
+        "systemctl --user restart quickshell"
+    )
+end)
 
 -------------------------------
 ---- ENVIRONMENT VARIABLES ----
@@ -28,9 +32,8 @@ hl.exec_cmd("echo '1' > '/sys/module/snd_hda_intel/parameters/power_save'")
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
-hl.env("LIBVA_DRIVER_NAME", "nvidia")
-hl.env("__GLX_VENDOR_LIBRARY_NAME", "nvidia")
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "wayland")
+hl.env("XDG_DATA_DIRS", "/var/lib/flatpak/exports/share:" .. (os.getenv("XDG_DATA_DIRS") or "/usr/local/share:/usr/share") .. ":~/.local/share/flatpak/exports/share")
 
 -----------------------
 ----- The rest of it -----
@@ -96,44 +99,40 @@ hl.curve("easeInOutCubic", { type = "bezier", points = { {0.65, 0.05}, {0.36, 1}
 hl.curve("linear",         { type = "bezier", points = { {0, 0},       {1, 1}       } })
 hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},   {0.75, 1}    } })
 hl.curve("quick",          { type = "bezier", points = { {0.15, 0},    {0.1, 1}     } })
+-- Extra curves
+hl.curve("easeInCubic",    { type = "bezier", points = { {0.32, 0},    {0.67, 0}    } }) -- clean exits
+hl.curve("easeOutExpo",    { type = "bezier", points = { {0.16, 1},    {0.3, 1}     } }) -- fast start, long soft landing
 
 -- Default springs
-hl.curve("easy", { type = "spring", mass = 0.6, stiffness = 200, dampening = 15 })
+hl.curve("easy",   { type = "spring", mass = 0.6, stiffness = 200, dampening = 15 })
+-- Extra springs
+hl.curve("snappy", { type = "spring", mass = 0.6, stiffness = 320, dampening = 22 }) -- quick, barely overshoots
+hl.curve("pop", { type = "spring", mass = 0.8, stiffness = 420, dampening = 28 })
 
 hl.animation({ leaf = "global",        enabled = true,  speed = 3,    bezier = "default" })
-hl.animation({ leaf = "border",        enabled = true,  speed = 3,    bezier = "easeOutQuint" })
-hl.animation({ leaf = "windows",       enabled = true,  speed = 2.5,  spring = "easy" })
-hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 2,    spring = "easy",         style = "popin 87%" })
-hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 1.8,  bezier = "linear",       style = "popin 87%" })
+hl.animation({ leaf = "border",        enabled = true,  speed = 4,    bezier = "easeOutQuint" })
+hl.animation({ leaf = "borderangle",   enabled = true,  speed = 60,   bezier = "linear",       style = "once" }) -- change to "loop" for a constantly rotating gradient border (costs a bit more battery)
+hl.animation({ leaf = "windows",       enabled = true,  speed = 3,    spring = "snappy" })      -- move/resize
+hl.animation({ leaf = "windowsIn",     enabled = true,  speed = 3,    spring = "pop",          style = "popin 80%" })
+hl.animation({ leaf = "windowsOut",    enabled = true,  speed = 2,    bezier = "easeInCubic",  style = "popin 80%" })
 hl.animation({ leaf = "fadeIn",        enabled = true,  speed = 2,    bezier = "almostLinear" })
-hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.8,  bezier = "almostLinear" })
+hl.animation({ leaf = "fadeOut",       enabled = true,  speed = 1.6,  bezier = "almostLinear" })
 hl.animation({ leaf = "fade",          enabled = true,  speed = 2,    bezier = "quick" })
-hl.animation({ leaf = "layers",        enabled = true,  speed = 2.2,  bezier = "easeOutQuint" })
-hl.animation({ leaf = "layersIn",      enabled = true,  speed = 2,    bezier = "easeOutQuint", style = "fade" })
-hl.animation({ leaf = "layersOut",     enabled = true,  speed = 1.5,  bezier = "linear",       style = "fade" })
+hl.animation({ leaf = "fadeSwitch",    enabled = true,  speed = 2,    bezier = "almostLinear" }) -- focus change opacity
+hl.animation({ leaf = "fadeShadow",    enabled = true,  speed = 2,    bezier = "quick" })
+hl.animation({ leaf = "fadeDim",       enabled = true,  speed = 2,    bezier = "quick" })
+hl.animation({ leaf = "layers",        enabled = true,  speed = 2.5,  bezier = "easeOutExpo" })
+hl.animation({ leaf = "layersIn",      enabled = true,  speed = 2.5,  bezier = "easeOutExpo",  style = "popin 92%" }) -- rofi, quickshell popups
+hl.animation({ leaf = "layersOut",     enabled = true,  speed = 1.6,  bezier = "easeInCubic",  style = "fade" })
 hl.animation({ leaf = "fadeLayersIn",  enabled = true,  speed = 1.5,  bezier = "almostLinear" })
 hl.animation({ leaf = "fadeLayersOut", enabled = true,  speed = 1.3,  bezier = "almostLinear" })
-hl.animation({ leaf = "workspaces",    enabled = true,  speed = 1.8,  bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 1.3,  bezier = "almostLinear", style = "fade" })
-hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 1.8,  bezier = "almostLinear", style = "fade" })
+hl.animation({ leaf = "specialWorkspace",    enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slidevert" }) -- Super+S scratchpad slides up/down
+hl.animation({ leaf = "specialWorkspaceIn",  enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slidevert" })
+hl.animation({ leaf = "specialWorkspaceOut", enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slidevert" })
+hl.animation({ leaf = "workspaces",    enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slide" }) -- matches your 3-finger swipe
+hl.animation({ leaf = "workspacesIn",  enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slide" })
+hl.animation({ leaf = "workspacesOut", enabled = true,  speed = 3,    bezier = "easeOutExpo",  style = "slide" })
 hl.animation({ leaf = "zoomFactor",    enabled = true,  speed = 2,    bezier = "quick" })
--- Ref https://wiki.hypr.land/Configuring/Basics/Workspace-Rules/
--- "Smart gaps" / "No gaps when only"
--- uncomment all if you wish to use that.
--- hl.workspace_rule({ workspace = "w[tv1]", gaps_out = 0, gaps_in = 0 })
--- hl.workspace_rule({ workspace = "f[1]",   gaps_out = 0, gaps_in = 0 })
--- hl.window_rule({
---     name  = "no-gaps-wtv1",
---     match = { float = false, workspace = "w[tv1]" },
---     border_size = 0,
---     rounding    = 0,
--- })
--- hl.window_rule({
---     name  = "no-gaps-f1",
---     match = { float = false, workspace = "f[1]" },
---     border_size = 0,
---     rounding    = 0,
--- })
 
 
 hl.window_rule({
@@ -147,7 +146,7 @@ hl.window_rule({
 hl.window_rule({
     name  = "vscode_transparency",
     match = {
-        class = "code",
+        class = "com.microsoft.VSCode",
     },
     opacity = "0.9 0.9 override 0.9 override"
 })
@@ -179,8 +178,8 @@ hl.config({
 
 hl.config({
     misc = {
-        force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
-        disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
+        force_default_wallpaper = 0,    -- Set to 0 or 1 to disable the anime mascot wallpapers
+        disable_hyprland_logo   = true, -- If true disables the random hyprland logo / anime girl background. :(
     },
 })
 
@@ -284,25 +283,38 @@ hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = tr
 hl.bind(mainMod .. " + SHIFT+ F", hl.dsp.window.fullscreen())
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen_state({ internal = 1, client = 0, action = "toggle", layout_aware = true}))
 
--- Trigger when the lid closes (Switch turns ON) -> Disable eDP-1 using your Lua hook
+-- Copy eDP-2's real mode / position / scale from monitors.lua into this table
+local laptop = { output = "eDP-2", mode = "preferred", position = "auto", scale = 1 }
+
+local function otherMonitorActive()
+    for _, m in ipairs(hl.get_monitors() or {}) do
+        if m.name ~= laptop.output and not m.disabled then
+            return true
+        end
+    end
+    return false
+end
+
+-- Lid closed: only drop the laptop panel if something else stays on
 hl.bind("switch:on:Lid Switch", function()
-hl.monitor({ output = 'eDP-2', disabled = true })
+    if otherMonitorActive() then
+        hl.monitor({ output = laptop.output, disabled = true })
+    end
 end, { locked = true })
 
--- Trigger when the lid opens (Switch turns OFF) -> Re-enable eDP-1 using your Lua hook
+-- Lid open: bring it back with its real settings, then repaint the wallpaper
 hl.bind("switch:off:Lid Switch", function()
-hl.monitor({ output = 'eDP-2', disabled = false })
+    hl.monitor({ output = laptop.output, mode = laptop.mode, position = laptop.position, scale = laptop.scale, disabled = false })
+    hl.exec_cmd("sleep 1 && awww restore")
 end, { locked = true })
 
 -- Brightness Controls
-
 hl.bind("XF86MonBrightnessUp", function()
 hl.exec_cmd("brightnessctl set +5%") end)
 hl.bind("XF86MonBrightnessDown", function()
 hl.exec_cmd("brightnessctl set 5%-") end)
 
 -- Notification Toggle
-
 hl.bind(mainMod .. " + N", function()
     hl.exec_cmd("qs -c /home/skittish/.config/hypr/quickshell ipc call notifications toggle") end)
 
@@ -311,6 +323,12 @@ hl.bind(mainMod .. " + ALT + S", function()
     hl.exec_cmd("quickshell -c HyprQuickFrame -n") end)
 hl.bind(mainMod .. " + SHIFT + ALT + S", function()
     hl.exec_cmd("env HQF_ACTION=temp quickshell -c HyprQuickFrame -n") end)
+
+-- Control center and lock screen
+hl.bind(mainMod .. " + A", function()
+    hl.exec_cmd("qs -c /home/skittish/.config/hypr/quickshell ipc call control toggle") end)
+hl.bind(mainMod .. " + L", function()
+    hl.exec_cmd("qs -c /home/skittish/.config/hypr/quickshell ipc call lock lock") end)
 
 --------------------------------
 ---- WINDOWS AND WORKSPACES ----
@@ -345,13 +363,11 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Layer rules also return a handle.
--- local overlayLayerRule = hl.layer_rule({
---     name  = "no-anim-overlay",
---     match = { namespace = "^my-overlay$" },
---     no_anim = true,
--- })
--- overlayLayerRule:set_enabled(false)
+hl.layer_rule({
+    name    = "no-anim-wallpaper",
+    match   = { namespace = "^(awww|swww)-daemon" },
+    no_anim = true,
+})
 
 -- Hyprland-run windowrule
 hl.window_rule({

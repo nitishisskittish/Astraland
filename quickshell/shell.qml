@@ -8,4 +8,13 @@ ApplicationWindow {
     Loader {
         source: "bar.qml"
     }
+    Loader {
+        source: "launcher.qml"
+    }
+    Loader {
+        source: "control.qml"
+    }
+    Loader {
+        source: "lock.qml"
+    }
 }

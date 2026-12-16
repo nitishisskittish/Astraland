@@ -7,9 +7,9 @@ import Quickshell.Io
 import Quickshell.Services.Pipewire
 import "."
 
-PanelWindow {
+Scope {
     id: root
-    screen: Quickshell.screens[2]
+
     property int cpuUsage: 0
     property int memUsage: 0
     property var lastCpuIdle: 0
@@ -19,13 +19,59 @@ PanelWindow {
     property int brightnessRaw: parseInt(brightnessFile.text()) || 0
     property int maxBrightnessRaw: parseInt(maxBrightnessFile.text()) || 1
     property int brightness: maxBrightnessRaw > 0 ? Math.round(100 * brightnessRaw / maxBrightnessRaw) : 0
-    anchors.top: true
-    anchors.left: true
-    anchors.right: true
-    implicitHeight: 35
-    color: Colors.colors.bg
-    property string fontFamily: "JetBrainsMono Nerd Font"
-    property int fontSize: 16
+    property string fontFamily: Theme.font
+    property int fontSize: 14
+
+    // Tweak these to taste
+    property real bgOpacity: 0.92
+    property int pillHeight: 34       // keep equal to pillHeight in notifications.qml
+    property int gap: 6               // keep equal to gaps_out in your Hyprland config
+    property int edgeMargin: gap
+
+    // Rounded, outlined capsule
+    component Cap: Rectangle {
+        id: cap
+        default property alias content: row.data
+        implicitWidth: row.implicitWidth + 24
+        height: root.pillHeight
+        radius: 12
+        color: Qt.alpha(Theme.ink, root.bgOpacity)
+        border.width: 2
+        border.color: Theme.line
+        RowLayout {
+            id: row
+            anchors.centerIn: parent
+            spacing: 10
+        }
+    }
+    component Stat: Text {
+        color: Theme.stat
+        font.family: root.fontFamily
+        font.pixelSize: root.fontSize
+        font.bold: true
+    }
+    component Sep: Rectangle {
+        implicitWidth: 1
+        implicitHeight: 14
+        color: Theme.faint
+    }
+    // five-segment analog meter
+    component Meter: Row {
+        id: meter
+        property real value: 0
+        property color tone: Theme.accent
+        spacing: 2
+        Repeater {
+            model: 5
+            Rectangle {
+                required property int index
+                width: 3
+                height: 12
+                radius: 1
+                color: meter.value > index * 20 + 8 ? meter.tone : Theme.faint
+            }
+        }
+    }
 
     FileView {
         id: statFile
@@ -46,6 +92,11 @@ PanelWindow {
     }
     FileView {
         id: maxBrightnessFile
+    }
+
+    SystemClock {
+        id: sysClock
+        precision: SystemClock.Minutes
     }
 
     function updateCpu() {
@@ -79,14 +130,14 @@ PanelWindow {
         batFile.reload();
         var val = parseInt(batFile.text().trim());
         battery = val;
-        if (battery > 15) {
+        if (battery > 15)
             batteryWarning = false;
-        }
         if (battery < 15 && !batteryWarning) {
             notifyProc.running = true;
             batteryWarning = true;
         }
     }
+
     Process {
         id: notifyProc
         command: ["notify-send", "Battery Warning", "Battery below 15%"]
@@ -105,14 +156,14 @@ PanelWindow {
             }
         }
     }
-    Timer { // Battery Updates
-        interval: 10000
+    Timer {
+        interval: 30000
         running: true
         repeat: true
         onTriggered: updateBattery()
     }
-    Timer { // Cpu Usage Updates
-        interval: 2000
+    Timer {
+        interval: 10000
         running: true
         repeat: true
         onTriggered: {
@@ -125,142 +176,190 @@ PanelWindow {
         updateMem();
         updateBattery();
     }
-    RowLayout {
+
+    // ---------- one bar window per target screen ----------
+    // Monitor names to show the bar on, e.g. ["DP-1"] (see: hyprctl monitors | grep Monitor).
+    // Leave empty to keep the old behaviour: the 3rd screen, or the first one if there are fewer.
+    // Because this is a Variants, the bar is destroyed and recreated automatically whenever
+    // monitors are unplugged, re-ordered, or woken up after sleep.
+    property var barScreenNames: []
+    readonly property var barScreens: {
+        const all = Quickshell.screens;
+        if (barScreenNames.length > 0)
+            return all.filter(s => barScreenNames.includes(s.name));
+        return [all[2] ?? all[0]].filter(s => s);
+    }
+
+    Variants {
+        model: root.barScreens
+
+        PanelWindow {
+            id: win
+            required property var modelData
+            screen: modelData
+            WlrLayershell.namespace: "quickshell-bar"
+
+            anchors.top: true
+            anchors.left: true
+            anchors.right: true
+            implicitHeight: root.pillHeight + root.gap
+            exclusionMode: ExclusionMode.Normal
+            exclusiveZone: root.pillHeight + root.gap
+            color: "transparent"
+
+    Item {
         anchors.fill: parent
-        anchors.margins: 4
-        Repeater {
-            model: 9
-            Text {
-                property var ws: Hyprland.workspaces.values.find(w => w.id === index + 1)
-                property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
-                text: index + 1
-                color: isActive ? Colors.colors.highlight1 : (ws ? Colors.colors.highlight2 : Colors.colors.muted)
-                font {
-                    pixelSize: fontSize
-                    bold: true
+        anchors.topMargin: root.gap
+
+        // Left: workspaces
+        Cap {
+            anchors.left: parent.left
+            anchors.leftMargin: root.edgeMargin
+            anchors.top: parent.top
+
+            Repeater {
+                model: 9
+                Rectangle {
+                    id: wsBox
+                    property var wsObj: Hyprland.workspaces.values.find(w => w.id === index + 1)
+                    property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
+                    implicitWidth: isActive ? 34 : 24
+                    implicitHeight: 24
+                    radius: 7
+                    color: isActive ? Theme.accent : "transparent"
+                    border.width: (wsObj && !isActive) ? 1 : 0
+                    border.color: Theme.dim
+                    Behavior on implicitWidth {
+                        NumberAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                        }
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        text: index + 1
+                        color: wsBox.isActive ? Theme.ink : (wsBox.wsObj ? Theme.paper : Theme.dim)
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize
+                        font.bold: true
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: Hyprland.dispatch(`hl.dsp.focus({ workspace = ${index + 1} })`)
+                    }
                 }
-                MouseArea {
-                    anchors.fill: parent
-                    onClicked: Hyprland.dispatch(`hl.dsp.focus({ workspace = ${index + 1} })`)
-                }
-            }
-        }
-        Item {
-            Layout.fillWidth: true
-        }
-        Text {
-            PwObjectTracker {
-                objects: [Pipewire.defaultAudioSource]
-            }
-            text: (Pipewire.defaultAudioSource.audio.muted ? "" : "")
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
-            }
-        }
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
-        }
-        Text {
-            text: " " + cpuUsage + "%" // CPU
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
-            }
-        }
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
-        }
-        Text {
-            text: ":" + memUsage + "%"
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
-            }
-        }
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
-        }
-        Text {
-            PwObjectTracker {
-                objects: [Pipewire.defaultAudioSink]
-            }
-            property int volume: Math.round(Pipewire.defaultAudioSink.audio.volume * 100)
-            text: (Pipewire.defaultAudioSink.audio.muted ? "󰖁 " : volume > 65 ? "󰕾 " : volume > 35 ? "󰖀 " : "󰕿 ") + volume + "%"
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
-            }
-        }
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
-        }
-        Text {
-            text: (root.brightness <= 33 ? "󰃞 " : root.brightness <= 66 ? "󰃟 " : "󰃠 ") + root.brightness + "%"
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
             }
         }
 
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
+        // Center: clock
+        Cap {
+            id: clockCap
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top: parent.top
+
+            Rectangle {
+                implicitWidth: dayText.implicitWidth + 14
+                implicitHeight: 22
+                radius: 6
+                color: Theme.accent
+                Text {
+                    id: dayText
+                    anchors.centerIn: parent
+                    text: Qt.formatDateTime(sysClock.date, "ddd").toUpperCase()
+                    color: Theme.ink
+                    font.family: root.fontFamily
+                    font.pixelSize: root.fontSize - 2
+                    font.bold: true
+                    font.letterSpacing: 1
+                }
+            }
+            Stat {
+                text: Qt.formatDateTime(sysClock.date, "MMM d").toUpperCase()
+                color: Theme.dim
+            }
+            Sep {}
+            Stat {
+                text: Qt.formatDateTime(sysClock.date, "hh:mm AP")
+            }
+            // blinking "REC" dot
+            Rectangle {
+                Layout.preferredWidth: 7
+                Layout.preferredHeight: 7
+                radius: 3.5
+                color: Theme.accent
+                SequentialAnimation on opacity {
+                    loops: Animation.Infinite
+                    NumberAnimation {
+                        to: 0.15
+                        duration: 800
+                    }
+                    NumberAnimation {
+                        to: 1
+                        duration: 800
+                    }
+                }
+            }
         }
 
-        Text {
-            text: (battery >= 80 ? "+" : battery >= 60 ? " " : battery >= 40 ? " " : battery >= 15 ? " " : " ") + battery + "%"
-            color: battery < 15 ? Colors.colors.red : Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
+        MouseArea {
+            anchors.fill: clockCap
+            onClicked: ShellState.controlOpen = !ShellState.controlOpen
+        }
+
+        // Right: system stats
+        Cap {
+            anchors.right: parent.right
+            anchors.rightMargin: root.edgeMargin
+            anchors.top: parent.top
+
+            Stat {
+                PwObjectTracker {
+                    objects: [Pipewire.defaultAudioSource]
+                }
+                text: Pipewire.defaultAudioSource?.audio?.muted ? "\uf131" : "\uf130"
+            }
+            Sep {}
+            Stat {
+                text: "\uf2db " + root.cpuUsage + "%"
+            }
+            Meter {
+                value: root.cpuUsage
+            }
+            Sep {}
+            Stat {
+                text: "\uefc5 " + root.memUsage + "%"
+            }
+            Meter {
+                value: root.memUsage
+            }
+            Sep {}
+            Stat {
+                PwObjectTracker {
+                    objects: [Pipewire.defaultAudioSink]
+                }
+                property int volume: Math.round((Pipewire.defaultAudioSink?.audio?.volume ?? 0) * 100)
+                text: (Pipewire.defaultAudioSink?.audio?.muted ? "󰖁 " : volume > 65 ? "󰕾 " : volume > 35 ? "󰖀 " : "󰕿 ") + volume + "%"
+            }
+            Sep {}
+            Stat {
+                text: (root.brightness <= 33 ? "󰃞 " : root.brightness <= 66 ? "󰃟 " : "󰃠 ") + root.brightness + "%"
+            }
+            Sep {}
+            Stat {
+                text: (root.battery >= 80 ? "\uf240" : root.battery >= 60 ? "\uf241" : root.battery >= 40 ? "\uf242" : root.battery >= 15 ? "\uf243" : "\uf244") + " " + root.battery + "%"
+                color: root.battery < 15 ? Theme.danger : Theme.stat
+            }
+            Meter {
+                value: root.battery
+                tone: root.battery < 15 ? Theme.danger : Theme.accent
             }
         }
-        Rectangle {
-            width: 1
-            height: 16
-            color: Colors.colors.muted
-        }
-        Text {
-            id: clock
-            text: Qt.formatDateTime(new Date(), "hh:mm AP")
-            Component.onCompleted: { // Ensures clock_updater syncs up to actual time flow
-                clock_updater.interval = 60000 - new Date().getSeconds() * 1000;
-                clock_updater.start();
-            }
-            Timer {
-                id: clock_updater
-                interval: 60000
-                running: true
-                repeat: true
-                onTriggered: clock.text = Qt.formatDateTime(new Date(), "hh:mm AP")
-            }
-            color: Colors.colors.stat_color
-            font {
-                family: fontFamily
-                pixelSize: fontSize
-                bold: true
-            }
+    }
         }
     }
 }
