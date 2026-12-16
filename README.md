@@ -1,5 +1,7 @@
-A hyprland rice I'm building. I'm building out my own features (like the statusbar you can see in the screenshot below) with quickshell rather than using prebuilt options such as waybar. I plan on slowly adding features to this project as time goes on, with a focus on functionality.
+A Hyprland config I'm building. Using Quickshell and QML, I'm developing my own UI elements, inspired by some of my favorite video games, for a techy, hyper-stylistic design. So far, I've built a custom notification daemon, status bar, application launcher, and lock screen. I've also implemented matugen to dynamically theme GTK applications and quickshell elements based on the color palette of the current wallpaper.
 
-<img width="1920" height="1200" alt="screenshot1" src="https://github.com/user-attachments/assets/b32c42cc-1451-4390-9fb5-4d3928202baa" />
+<img width="1918" height="1200" alt="pink2" src="https://github.com/user-attachments/assets/83cb4b2b-286e-474e-a41c-774098b5c1d6" />
 
-P.S. the app launcher in the screenshot is Rofi, I haven't gotten around to building a replacement in quickshell for it just yet
+<img width="1920" height="1200" alt="pink" src="https://github.com/user-attachments/assets/054214ea-b028-4d75-b248-c9783cfb7da1" />
+
+<img width="1916" height="1200" alt="blue" src="https://github.com/user-attachments/assets/98638883-609e-4e7e-bfcf-7b5aee5d54c0" />
